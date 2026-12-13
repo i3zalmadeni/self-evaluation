@@ -15,7 +15,7 @@ const put = (el, x) => { el.innerHTML = x instanceof Raw ? x.s : esc(x); };
 // ===== تسميات =====
 const L = {
   eval: { draft: 'مسودة', submitted: 'مُرسل للمراجعة', approved: 'معتمد', not_evaluated: 'لم يُقيَّم' },
-  evid: { new: 'جديد', under_review: 'قيد المراجعة', approved: 'معتمد', needs_completion: 'يحتاج استكمالاً', rejected: 'مرفوض' },
+  evid: { new: 'جديد', under_review: 'قيد المراجعة', approved: 'معتمد', needs_completion: 'يحتاج استكمالاً', rejected: 'مرفوض', archived: 'مؤرشف' },
   cycle: { draft: 'مسودة', active: 'نشطة', paused: 'متوقفة مؤقتاً', closed: 'مغلقة' },
   task: { new: 'جديدة', in_progress: 'قيد التنفيذ', awaiting_review: 'بانتظار المراجعة', completed: 'مكتملة', overdue: 'متأخرة', cancelled: 'ملغاة' },
   ttype: { administrative: 'إدارية', documentation: 'توثيقية', followup: 'متابعة', technical_visit: 'زيارة فنية', development: 'تطويرية' },

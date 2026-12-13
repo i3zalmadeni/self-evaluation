@@ -52,7 +52,7 @@ async function load() {
     must(sb.from('cycle_indicator_overview').select('*').eq('cycle_id', cid)),
     must(sb.from('evaluation_levels').select('*').order('sort_order')),
     soft(sb.from('evaluations').select('id,indicator_id,status,achievement_pct,level_id,justification,updated_at,approved_at').eq('cycle_id', cid)),
-    soft(sb.from('evidence').select('id,indicator_id,title,status,uploaded_by,review_note,created_at,reviewed_at').eq('cycle_id', cid)),
+    soft(sb.from('evidence').select('id,indicator_id,title,status,uploaded_by,review_note,created_at,reviewed_at').eq('cycle_id', cid).neq('status', 'archived')),
     soft(sb.from('staff_responsibilities').select('staff_id,kind,indicator_id').eq('cycle_id', cid)),
     soft(sb.from('tasks').select('id,title,status,approval,assignee_staff_id,proposed_by,due_date,start_date,completed_at,completion_note,created_at').eq('cycle_id', cid)),
     soft(sb.from('meetings').select('id,title,meeting_date,start_time,period_codes,location,status').eq('cycle_id', cid)),

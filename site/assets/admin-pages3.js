@@ -49,7 +49,11 @@ App.waIndicator = async (iid, resp) => {
 Act.tfOpen = async ({ t, id }) => {
   const draw = async () => {
     const fs = await must(sb.from('team_files').select('*').eq('owner_type', t).eq('owner_id', id).order('created_at'));
-    const body = App.modal('المرفقات', h`${table([{ h: 'الملف', f: f => f.file_name }, { h: 'الحجم', f: f => f.size_bytes ? nf(Math.round(f.size_bytes / 1024)) + ' ك.ب' : '—' }, { h: '', f: f => h`<div class="chips">${btn('تنزيل', 'tfGet', { p: f.storage_path, n: f.file_name })}${isCoord() ? btn('حذف', 'tfDel', { id: f.id, p: f.storage_path, t, o: id }, 'bad') : ''}</div>` }], fs, 'لا مرفقات')}
+    const co = isCoord(), size = f => f.size_bytes ? nf(Math.round(f.size_bytes / 1024)) + ' ك.ب' : '—';
+    const list = (rows, empty) => table([{ h: 'الملف', f: f => f.file_name }, { h: 'الحجم', f: size }, { h: '', f: f => h`<div class="chips">${btn('تنزيل', 'tfGet', { p: f.storage_path, n: f.file_name })}${co ? h`${f.archived_at ? btn('استعادة', 'tfArch', { id: f.id, t, o: id }) : btn('أرشفة', 'tfArch', { id: f.id, t, o: id, a: 1 })}${btn('حذف', 'tfDel', { id: f.id, p: f.storage_path, t, o: id }, 'bad')}` : ''}</div>` }], rows, empty);
+    const arch = fs.filter(f => f.archived_at);
+    const body = App.modal('المرفقات', h`${list(fs.filter(f => !f.archived_at), 'لا مرفقات')}
+      ${co && arch.length ? h`<details class="more"><summary>المرفقات المؤرشفة (${nf(arch.length)})</summary>${list(arch, '')}</details>` : ''}
       <div class="acts" style="margin-top:12px">${btn('+ إرفاق ملف', 'tfUp', { t, id }, 'pri')}</div>`);
   };
   Act.tfRefresh = draw; draw();
@@ -65,7 +69,8 @@ Act.tfUp = async ({ t, id }) => {
   Act.tfOpen({ t, id });
 };
 Act.tfGet = async ({ p, n }) => { const r = await sb.storage.from('se-team-files').createSignedUrl(p, 120, { download: n }); if (r.error) return toast(App.errMsg(r.error), true); window.open(r.data.signedUrl, '_blank', 'noopener'); };
-Act.tfDel = async ({ id, p, t, o }) => { if (!await sure('حذف المرفق؟')) return; await sb.storage.from('se-team-files').remove([p]); if (await run(sb.from('team_files').delete().eq('id', id), 'حُذف')) Act.tfOpen({ t, id: o }); };
+Act.tfArch = async ({ id, t, o, a }) => { if (a && !await sure('أرشفة المرفق؟ يمكنك استعادته لاحقاً.')) return; if (await run(sb.from('team_files').update({ archived_at: a ? new Date().toISOString() : null }).eq('id', id), a ? 'أُرشف' : 'استُعيد')) Act.tfOpen({ t, id: o }); };
+Act.tfDel = async ({ id, p, t, o }) => { if (!await sure('حذف المرفق نهائياً؟ لا يمكن التراجع.')) return; await sb.storage.from('se-team-files').remove([p]); if (await run(sb.from('team_files').delete().eq('id', id), 'حُذف')) Act.tfOpen({ t, id: o }); };
 
 // ===== الاجتماعات =====
 const meetFields = async () => { const ref = await App.ref(); await App.perReady; return [{ k: 'title', l: 'عنوان الاجتماع', req: 1 }, { k: 'meeting_date', l: 'التاريخ', t: 'date', req: 1 }, { k: 'period_codes', l: 'الحصص', t: 'multi', o: perOpts() }, { k: 'location', l: 'المكان' },
@@ -329,7 +334,7 @@ const R = {
     return { cols: [['المجال', r => r.d.name_ar], ['المؤشرات', r => r.rs.length], ['معتمد', r => r.rs.filter(o => o.eval_status === 'approved').length], ['التميز', r => cnt(r.rs, 'التميز')], ['التقدم', r => cnt(r.rs, 'التقدم')], ['الانطلاق', r => cnt(r.rs, 'الانطلاق')], ['التهيئة', r => cnt(r.rs, 'التهيئة')], ['لم يُقيَّم', r => r.rs.filter(o => o.eval_status === 'not_evaluated').length]], rows: ref.domains.map(d => ({ d, rs: ov.filter(o => o.domain_id === d.id) })) }; }],
   standards: ['تقرير المعايير', async () => { const ref = await App.ref(); const ov = await must(sb.from('cycle_indicator_overview').select('*').eq('cycle_id', S.cid));
     return { cols: [['المجال', r => ref.dm[r.s.domain_id].name_ar], ['المعيار', r => r.s.name_ar], ['المؤشرات', r => r.rs.length], ['معتمد', r => r.rs.filter(o => o.eval_status === 'approved').length], ['قيد التقييم', r => r.rs.filter(o => ['draft', 'submitted'].includes(o.eval_status)).length], ['لم يُقيَّم', r => r.rs.filter(o => o.eval_status === 'not_evaluated').length]], rows: ref.standards.map(s => ({ s, rs: ov.filter(o => o.standard_id === s.id) })) }; }],
-  evidence: ['حالة الشواهد', async () => { const ref = await App.ref(); const ev = await must(sb.from('evidence').select('indicator_id,status').eq('cycle_id', S.cid)); const n = (id, s) => ev.filter(e => e.indicator_id === id && (!s || e.status === s)).length;
+  evidence: ['حالة الشواهد', async () => { const ref = await App.ref(); const ev = await must(sb.from('evidence').select('indicator_id,status').eq('cycle_id', S.cid).neq('status', 'archived')); const n = (id, s) => ev.filter(e => e.indicator_id === id && (!s || e.status === s)).length;
     return { cols: [['الرمز', r => r.code], ['المؤشر', r => r.official_text], ['الإجمالي', r => n(r.id)], ['معتمد', r => n(r.id, 'approved')], ['قيد المراجعة', r => n(r.id, 'under_review') + n(r.id, 'new')], ['يحتاج استكمالاً', r => n(r.id, 'needs_completion')], ['مرفوض', r => n(r.id, 'rejected')]], rows: ref.inds }; }],
   resp: ['مسؤوليات منسوبي المدرسة', async () => { const rs = await must(sb.from('staff_responsibilities').select('*').eq('cycle_id', S.cid)); rs.sort((a, b) => staffName(a.staff_id).localeCompare(staffName(b.staff_id), 'ar') || codeCmp(a.code, b.code));
     return { cols: [['المنسوب', r => staffName(r.staff_id)], ['الدور', r => L.kind[r.kind]], ['الرمز', r => r.code], ['المؤشر', r => r.official_text], ['عبر', r => r.via === 'domain' ? 'المجال' : 'المؤشر']], rows: rs }; }],

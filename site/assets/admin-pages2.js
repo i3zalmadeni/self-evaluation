@@ -87,7 +87,7 @@ Pages.ind = async ([id]) => {
     evd.length ? must(sb.from('evidence_indicators').select('evidence_id,indicator_id').in('evidence_id', evd.map(e => e.id))) : [],
     visitIds.length ? must(sb.from('visit_cards').select('visit_id,indicator_id').in('visit_id', visitIds)) : [],
   ]);
-  const evAll = [...evd, ...sharedEv];
+  const evAll = [...evd, ...sharedEv].filter(e => e.status !== 'archived'), evArch = evd.filter(e => e.status === 'archived');
   const lm = Object.fromEntries(lv.map(l => [l.id, l.label_ar]));
   const resp = ia.filter(a => a.kind === 'responsible'), evalr = ia.filter(a => a.kind === 'evaluator');
   const dResp = da.filter(a => a.kind === 'responsible'), dEval = da.filter(a => a.kind === 'evaluator');
@@ -145,7 +145,7 @@ Pages.ind = async ([id]) => {
   const levels = lv.filter(l => l.min_pct != null).map(l => ({ id: l.id, label: l.label_ar, code: l.code, min: Number(l.min_pct), max: Number(l.max_pct) }));
   const lvOf = p => p == null || p === '' || isNaN(p) ? null : levels.find(l => p >= l.min && (p < l.max || (l.max === 100 && p <= 100))) || null;
   const doneIds = new Set(vc.map(v => v.visit_id));
-  const model = { id, ind, ref, cyc, active, ev, evAll, se, gd, gde, vc, tk, dl, levels, lvOf, mates: visitMates, planned: pv.filter(v => !doneIds.has(v.id)), respNames, evalNames, iEvaluate, canUpload,
+  const model = { id, ind, ref, cyc, active, ev, evAll, evArch, se, gd, gde, vc, tk, dl, levels, lvOf, mates: visitMates, planned: pv.filter(v => !doneIds.has(v.id)), respNames, evalNames, iEvaluate, canUpload,
     linked, sibs, logHtml, due: dl[0]?.due_date, domIdx, back: App.indBack?.() || { href: '#inds', label: 'العودة للمؤشرات' }, domC };
   const save = async status => {
     const g = k => ($('#iw-' + k)?.value ?? '').trim(), pct = g('pct') === '' ? null : Number(g('pct'));
@@ -206,7 +206,7 @@ async function evAdd(iid) {
 }
 Act.evView = ({ id, t }) => App.openViewer(id, t, true);
 Act.evReview = async ({ id }) => {
-  const v = await ask('مراجعة الشاهد', [{ k: 'status', l: 'الحالة', t: 'select', req: 1, o: Object.entries(L.evid) }, { k: 'review_note', l: 'ملاحظة المراجعة', t: 'textarea', hint: 'اذكر المطلوب عند اختيار «يحتاج استكمالاً» أو «مرفوض»' }]);
+  const v = await ask('مراجعة الشاهد', [{ k: 'status', l: 'الحالة', t: 'select', req: 1, o: Object.entries(L.evid).filter(([k]) => k !== 'archived') }, { k: 'review_note', l: 'ملاحظة المراجعة', t: 'textarea', hint: 'اذكر المطلوب عند اختيار «يحتاج استكمالاً» أو «مرفوض»' }]);
   if (v && await run(sb.from('evidence').update({ ...v, reviewed_by: S.me.id, reviewed_at: new Date().toISOString() }).eq('id', id), 'حُفظت المراجعة')) App.refresh();
 };
 Act.evDel = async ({ id }) => {
@@ -215,6 +215,15 @@ Act.evDel = async ({ id }) => {
   if (fs.length) await sb.storage.from('se-evidence').remove(fs.map(f => f.storage_path));
   await sb.from('evidence_files').delete().eq('evidence_id', id);
   if (await run(sb.from('evidence').delete().eq('id', id), 'حُذف الشاهد')) App.refresh();
+};
+
+// الأرشفة والاستعادة: للمنسق، وقاعدة البيانات تحفظ الحالة السابقة وتتحقق من الصلاحية
+Act.evArch = async ({ id }) => {
+  if (!await sure('أرشفة الشاهد؟ يُخفى من القوائم والإحصاءات، ويمكنك استعادته لاحقاً.')) return;
+  if (await run(sb.from('evidence').update({ status: 'archived' }).eq('id', id), 'أُرشف الشاهد')) App.refresh();
+};
+Act.evRestore = async ({ id, f }) => {
+  if (await run(sb.from('evidence').update({ status: f || 'new' }).eq('id', id), 'استُعيد الشاهد')) App.refresh();
 };
 
 // ===== صفحة الشواهد =====
@@ -226,7 +235,7 @@ Pages.evidence = async () => {
   const nc = App.needCycle(); if (nc) return nc;
   const ref = await App.ref();
   let q = sb.from('evidence').select('*, evidence_files(id)').eq('cycle_id', S.cid).order('created_at', { ascending: false });
-  if (EF.st) q = q.eq('status', EF.st);
+  q = EF.st ? q.eq('status', EF.st) : q.neq('status', 'archived');
   const ev = await must(q);
   Act.evAddAny = () => evAdd(null);
   const html = h`${pageHead('الشواهد', ['coordinator', 'team_member'].includes(role()) ? btn('+ إضافة شاهد', 'evAddAny', {}, 'pri') : '')}
@@ -234,7 +243,9 @@ Pages.evidence = async () => {
   <div class="pn">${table([
     { h: 'المؤشر', f: e => h`<a href="#ind/${e.indicator_id}" dir="ltr">${ref.im[e.indicator_id]?.code || '—'}</a>` }, { h: 'الشاهد', f: e => h`<b>${e.title}</b>` }, { h: 'النوع', f: e => e.category || '—' },
     { h: 'رفعه', f: e => dtt(e.created_at) }, { h: 'الملفات', f: e => nf(e.evidence_files.length) }, { h: 'الحالة', f: e => sb_('evid', e.status) },
-    { h: '', f: e => h`<div class="chips">${btn('معاينة', 'evView', { id: e.id, t: e.title })}${canReview() ? btn('مراجعة', 'evReview', { id: e.id }) : ''}</div>` },
+    { h: '', f: e => h`<div class="chips">${btn('معاينة', 'evView', { id: e.id, t: e.title })}${e.status === 'archived'
+      ? (isCoord() ? h`${btn('استعادة', 'evRestore', { id: e.id, f: e.archived_from })}${btn('حذف', 'evDel', { id: e.id }, 'bad')}` : '')
+      : h`${canReview() ? btn('مراجعة', 'evReview', { id: e.id }) : ''}${isCoord() ? h`${btn('أرشفة', 'evArch', { id: e.id })}${btn('حذف', 'evDel', { id: e.id }, 'bad')}` : ''}`}</div>` },
   ], ev, 'لا توجد شواهد')}</div>`;
   return { html, after: v => { $('#efSt', v).onchange = e => { EF.st = e.target.value; App.refresh(); }; } };
 };
