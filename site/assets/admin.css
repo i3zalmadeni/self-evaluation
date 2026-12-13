@@ -901,3 +901,13 @@ button.kc{font:inherit;text-align:start;cursor:pointer;width:100%} .kc.on{outlin
 .tt a.on{background:none;color:var(--brand2);box-shadow:none;border-bottom-color:var(--gold)} .tt a.on::after{display:none} .tt{justify-content:flex-start}
 .tt a .ico{width:17px;height:17px;stroke:currentColor}
 @media (max-width:700px){.tt a{padding:10px 12px}.pgt h1{font-size:1.15rem}.pgt h1 .ico{width:30px;height:30px;padding:6px}.pgx .cyc select{max-width:170px}}
+
+/* تفاصيل المرفقات وبطاقاتها */
+.ev-grid{list-style:none;margin:0;padding:0;display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr))}
+.ev-card{display:flex;flex-direction:column;gap:10px;padding:16px;border-radius:16px;background:var(--surface);border:1px solid var(--line);border-inline-start:5px solid var(--brand)}
+.ev-card.approved{border-inline-start-color:var(--ex)} .ev-card.needs_completion,.ev-card.rejected{border-inline-start-color:#e0a030} .ev-card.archived{border-inline-start-color:var(--line)}
+.ev-top{display:flex;justify-content:space-between;align-items:flex-start;gap:10px} .ev-top h3{margin:0;font-size:1.05rem;line-height:1.7;overflow-wrap:anywhere} .ev-top .bdg{flex:none}
+.ev-tags{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.ev-facts{margin:0;display:grid;gap:6px} .ev-facts>div{display:grid;grid-template-columns:7.5em 1fr;gap:8px;align-items:baseline} .ev-facts dt{color:var(--muted);font-size:.85rem} .ev-facts dd{margin:0;overflow-wrap:anywhere}
+.ev-desc{margin:0;color:var(--muted)} .ev-card .chips{margin-top:auto}
+.vinfo{display:grid;gap:8px;margin-bottom:12px;padding-bottom:12px;border-bottom:1px solid var(--line)}

@@ -46,6 +46,24 @@ const role = () => S.me?.role;
 const isCoord = () => role() === 'coordinator';
 const canReview = () => ['coordinator', 'principal', 'reviewer'].includes(role());
 
+// ===== تفاصيل المرفق (الشاهد) =====
+// هل تاريخ الوثيقة ضمن العام الدراسي للدورة؟
+function docBadge(d) {
+  if (!d) return badge('تاريخ الوثيقة غير محدد');
+  const c = cycle(), from = c?.starts_on || c?.start_date, to = c?.ends_on || c?.end_date, y = c?.school_year ? ' ' + c.school_year : '';
+  if (!from || !to) return '';
+  return d < from ? badge('من عام سابق', 'warn') : d > to ? badge('بعد نهاية العام' + y, 'warn') : badge('وثيقة هذا العام' + y, 'ok');
+}
+function evFacts(e) {
+  const by = staffName(e.submitted_by || e.uploaded_by), files = (e.evidence_files || []).map(f => f.file_name).filter(Boolean);
+  return h`<dl class="ev-facts">
+    <div><dt>أرفقه</dt><dd>${by}</dd></div>
+    <div><dt>تاريخ الإرفاق</dt><dd>${dtt(e.created_at)}</dd></div>
+    <div><dt>تاريخ الوثيقة</dt><dd>${e.doc_date ? dt(e.doc_date) + ' ' : ''}${docBadge(e.doc_date)}</dd></div>
+    ${files.length ? h`<div><dt>الملف</dt><dd dir="auto">${files.join('، ')}</dd></div>` : ''}
+  </dl>`;
+}
+
 // ===== إشعارات =====
 function toast(msg, bad) {
   const t = document.createElement('div'); t.className = 'toast' + (bad ? ' bad' : ''); t.textContent = msg; t.setAttribute('role', 'status');
@@ -142,7 +160,9 @@ let pdfjs;
 async function loadPdf() { if (!pdfjs) { pdfjs = await import('./pdfjs/pdf.min.mjs'); pdfjs.GlobalWorkerOptions.workerSrc = new URL('assets/pdfjs/pdf.worker.min.mjs', document.baseURI).href; } return pdfjs; }
 async function openViewer(evidenceId, title, canDownload = true) {
   const { data: files, error } = await sb.from('evidence_files').select('*').eq('evidence_id', evidenceId).order('created_at');
-  const body = modal(title || 'الشاهد', h`<div class="vw"><p class="muted">جارٍ التحميل…</p></div>`, { wide: true });
+  const { data: ev } = await sb.from('evidence').select('*').eq('id', evidenceId).maybeSingle();
+  const info = ev && S.staff.length ? h`<div class="vinfo">${ev.category ? badge(ev.category) : ''}${evFacts(ev)}${ev.description ? h`<p>${ev.description}</p>` : ''}</div>` : '';
+  const body = modal(ev?.title || title || 'الشاهد', h`${info}<div class="vw"><p class="muted">جارٍ التحميل…</p></div>`, { wide: true });
   const box = $('.vw', body);
   if (error || !files?.length) { put(box, h`<p class="muted">لا توجد ملفات مرفقة بهذا الشاهد.</p>`); return; }
   put(box, h`<div class="vtabs">${files.map((f, i) => h`<button type="button" class="btn sm${i ? '' : ' pri'}" data-i="${i}">${f.file_name}</button>`)}</div><div class="vbar" id="vbar"></div><div class="vstage" id="vstage"></div>`);
@@ -198,5 +218,5 @@ const loginFormHTML = (sub, msg = '') => `<img src="assets/core-logo.svg" alt="�
   <div class="err" id="lerr" role="alert">${msg}</div><button class="btn pri" type="submit">دخول</button></form>`;
 window.Pages = {}; window.Act = {};
 window.App = { signIn, loginFormHTML, sb, h, raw, esc, Raw, $, $$, put, L, lab, opts, nf, dt, dtt, today, codeCmp, S, staffName, staffOpts, cycle, role, isCoord, canReview,
-  toast, errMsg, run, must, modal, closeModal, ask, sure, badge, sb_: sb_, table, btn, pageHead, panel, csv, openViewer };
+  toast, errMsg, run, must, modal, closeModal, ask, sure, badge, sb_: sb_, table, btn, pageHead, panel, csv, openViewer, evFacts };
 })();

@@ -1,6 +1,6 @@
 /* صفحات: المؤشرات والتقييم، صفحة المؤشر، الشواهد */
 (() => {
-const { sb, h, raw, $, put, S, L, lab, opts, nf, dt, dtt, today, codeCmp, staffName, staffOpts, toast, run, must, ask, sure, badge, sb_, table, btn, pageHead, panel, isCoord, role, canReview, csv } = App;
+const { sb, h, raw, $, put, S, L, lab, opts, nf, dt, dtt, today, codeCmp, staffName, staffOpts, toast, run, must, ask, sure, badge, sb_, table, btn, pageHead, panel, isCoord, role, canReview, csv, evFacts } = App;
 const F = { dom: '', st: '', mine: false, q: '' };
 App.indFilter = o => Object.assign(F, { dom: '', st: '', mine: false, q: '' }, o);
 // أنواع ملفات الشواهد المسموحة (تطابق إعداد مساحة التخزين se-evidence وقيود الجدول): الامتداد ← نوع MIME
@@ -70,7 +70,7 @@ Pages.ind = async ([id]) => {
     must(sb.from('indicator_assignments').select('*').eq('cycle_id', S.cid).eq('indicator_id', id)),
     must(sb.from('domain_assignments').select('*').eq('cycle_id', S.cid).eq('domain_id', ind.dom.id)),
     must(sb.from('suggested_evidence').select('*').eq('indicator_id', id).order('created_at')),
-    must(sb.from('evidence').select('*, evidence_files(id)').eq('cycle_id', S.cid).eq('indicator_id', id).order('created_at', { ascending: false })),
+    must(sb.from('evidence').select('*, evidence_files(id,file_name)').eq('cycle_id', S.cid).eq('indicator_id', id).order('created_at', { ascending: false })),
     must(sb.from('visit_cards').select('*, technical_visits!inner(id,visit_date,target_party,cycle_id,status)').eq('indicator_id', id).eq('technical_visits.cycle_id', S.cid)),
     must(sb.from('tasks').select('*').eq('cycle_id', S.cid).eq('indicator_id', id)),
     must(sb.from('deadlines').select('*').eq('cycle_id', S.cid).eq('indicator_id', id)),
@@ -83,7 +83,7 @@ Pages.ind = async ([id]) => {
   // الارتباطات: شواهد مشتركة مع مؤشرات أخرى، وبطاقات زيارة تشمل مؤشرات من مجالات أخرى
   const ownIds = new Set(evd.map(e => e.id)), sharedIds = ei.map(x => x.evidence_id).filter(x => !ownIds.has(x)), visitIds = [...new Set(vc.map(v => v.visit_id))];
   const [sharedEv, evLinks, visitMates] = await Promise.all([
-    sharedIds.length ? must(sb.from('evidence').select('*, evidence_files(id)').eq('cycle_id', S.cid).in('id', sharedIds)) : [],
+    sharedIds.length ? must(sb.from('evidence').select('*, evidence_files(id,file_name)').eq('cycle_id', S.cid).in('id', sharedIds)) : [],
     evd.length ? must(sb.from('evidence_indicators').select('evidence_id,indicator_id').in('evidence_id', evd.map(e => e.id))) : [],
     visitIds.length ? must(sb.from('visit_cards').select('visit_id,indicator_id').in('visit_id', visitIds)) : [],
   ]);
@@ -145,7 +145,8 @@ Pages.ind = async ([id]) => {
   const levels = lv.filter(l => l.min_pct != null).map(l => ({ id: l.id, label: l.label_ar, code: l.code, min: Number(l.min_pct), max: Number(l.max_pct) }));
   const lvOf = p => p == null || p === '' || isNaN(p) ? null : levels.find(l => p >= l.min && (p < l.max || (l.max === 100 && p <= 100))) || null;
   const doneIds = new Set(vc.map(v => v.visit_id));
-  const model = { id, ind, ref, cyc, active, ev, evAll, evArch, se, gd, gde, vc, tk, dl, levels, lvOf, mates: visitMates, planned: pv.filter(v => !doneIds.has(v.id)), respNames, evalNames, iEvaluate, canUpload,
+  const canMeta = isCoord() || role() === 'principal' || (active && iEvaluate);
+  const model = { canMeta, id, ind, ref, cyc, active, ev, evAll, evArch, se, gd, gde, vc, tk, dl, levels, lvOf, mates: visitMates, planned: pv.filter(v => !doneIds.has(v.id)), respNames, evalNames, iEvaluate, canUpload,
     linked, sibs, logHtml, due: dl[0]?.due_date, domIdx, back: App.indBack?.() || { href: '#inds', label: 'العودة للمؤشرات' }, domC };
   const save = async status => {
     const g = k => ($('#iw-' + k)?.value ?? '').trim(), pct = g('pct') === '' ? null : Number(g('pct'));
@@ -183,6 +184,7 @@ async function evAdd(iid) {
   }
   f.push({ k: 'title', l: 'اسم الشاهد', req: 1, ph: 'عنوان مختصر يعرّف بالشاهد' },
     { k: 'category', l: 'نوع الشاهد', t: 'select', req: 1, o: EV_KINDS.map(k => [k, k]) },
+    { k: 'doc_date', l: 'تاريخ الوثيقة (المكتوب عليها)', t: 'date' },
     { k: 'files', l: 'إرفاق الملف', t: 'file', req: 1, accept: '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp', hint: EV_TYPES_TXT + '، حتى 10 ميغابايت' });
   const v = await ask('إضافة شاهد', f, {}, { submit: 'إضافة الشاهد' }); if (!v) return;
   const x = (v.files || [])[0]; if (!x) return toast('اختر ملف الشاهد.', true);
@@ -193,7 +195,7 @@ async function evAdd(iid) {
   if (!navigator.onLine) return toast('لا يوجد اتصال بالإنترنت. أعد المحاولة عند عودة الاتصال.', true);
   const eid = crypto.randomUUID(), ind = iid || v.indicator_id, path = `${eid}/${crypto.randomUUID()}.${ext}`;
   toast('جارٍ رفع الملف…');
-  const ins = await sb.from('evidence').insert({ id: eid, cycle_id: S.cid, indicator_id: ind, title: v.title, category: v.category, evidence_date: today(), uploaded_by: S.me.staff_id, status: 'new' });
+  const ins = await sb.from('evidence').insert({ id: eid, cycle_id: S.cid, indicator_id: ind, title: v.title, category: v.category, evidence_date: today(), doc_date: v.doc_date, uploaded_by: S.me.staff_id, status: 'new' });
   if (ins.error) { console.error(ins.error); return toast('تعذّرت إضافة الشاهد: ' + upErr(ins.error), true); }
   const undo = async () => { try { await sb.storage.from('se-evidence').remove([path]); } catch {} await sb.from('evidence').delete().eq('id', eid); };
   // بعض الأجهزة (آيباد خصوصاً) ترسل الملف بلا نوع أو بنوع مختلف، فيرفضه التخزين: يُثبَّت النوع بحسب الامتداد
@@ -217,6 +219,16 @@ Act.evDel = async ({ id }) => {
   if (await run(sb.from('evidence').delete().eq('id', id), 'حُذف الشاهد')) App.refresh();
 };
 
+// تعديل اسم المرفق ونوعه وتفاصيله: للمنسق ومقيّم المؤشر، وقاعدة البيانات تتحقق من الصلاحية
+Act.evMeta = async ({ id }) => {
+  const e = await must(sb.from('evidence').select('*').eq('id', id).maybeSingle()); if (!e) return toast('الشاهد غير موجود', true);
+  const kinds = [...new Set([...EV_KINDS, e.category].filter(Boolean))];
+  const v = await ask('تعديل بيانات المرفق', [
+    { k: 'title', l: 'اسم المرفق', req: 1 }, { k: 'category', l: 'نوع المرفق', t: 'select', req: 1, o: kinds.map(k => [k, k]) },
+    { k: 'doc_date', l: 'تاريخ الوثيقة (المكتوب عليها)', t: 'date' }, { k: 'description', l: 'وصف مختصر', t: 'textarea', rows: 3 }], e);
+  if (v && await run(sb.rpc('se_edit_evidence_details', { p_id: id, p_title: v.title, p_category: v.category, p_doc_date: v.doc_date, p_description: v.description }), 'حُفظت البيانات')) App.refresh();
+};
+
 // الأرشفة والاستعادة: للمنسق، وقاعدة البيانات تحفظ الحالة السابقة وتتحقق من الصلاحية
 Act.evArch = async ({ id }) => {
   if (!await sure('أرشفة الشاهد؟ يُخفى من القوائم والإحصاءات، ويمكنك استعادته لاحقاً.')) return;
@@ -234,19 +246,27 @@ App.evAdd = evAdd;
 Pages.evidence = async () => {
   const nc = App.needCycle(); if (nc) return nc;
   const ref = await App.ref();
-  let q = sb.from('evidence').select('*, evidence_files(id)').eq('cycle_id', S.cid).order('created_at', { ascending: false });
+  let q = sb.from('evidence').select('*, evidence_files(id,file_name)').eq('cycle_id', S.cid).order('created_at', { ascending: false });
   q = EF.st ? q.eq('status', EF.st) : q.neq('status', 'archived');
   const ev = await must(q);
+  const mine = role() === 'team_member' && S.me.staff_id && App.cycle()?.status === 'active'
+    ? new Set((await must(sb.from('staff_responsibilities').select('indicator_id').eq('cycle_id', S.cid).eq('staff_id', S.me.staff_id).eq('kind', 'evaluator'))).map(x => x.indicator_id)) : new Set();
+  const mgr = isCoord() || role() === 'principal';
   Act.evAddAny = () => evAdd(null);
+  const card = e => {
+    const arch = e.status === 'archived';
+    return h`<li class="ev-card ${e.status}">
+      <div class="ev-top"><h3>${e.title}</h3>${sb_('evid', e.status)}</div>
+      <div class="ev-tags"><a href="#ind/${e.indicator_id}">المؤشر <span dir="ltr">${ref.im[e.indicator_id]?.code || '—'}</span></a>${e.category ? badge(e.category) : ''}</div>
+      ${evFacts(e)}
+      ${e.description ? h`<p class="ev-desc">${e.description}</p>` : ''}
+      <div class="chips">${btn('معاينة', 'evView', { id: e.id, t: e.title }, 'pri')}${mgr || (!arch && mine.has(e.indicator_id)) ? btn('تعديل', 'evMeta', { id: e.id }) : ''}${arch
+        ? (isCoord() ? h`${btn('استعادة', 'evRestore', { id: e.id, f: e.archived_from })}${btn('حذف', 'evDel', { id: e.id }, 'bad')}` : '')
+        : h`${canReview() ? btn('مراجعة', 'evReview', { id: e.id }) : ''}${isCoord() ? h`${btn('أرشفة', 'evArch', { id: e.id })}${btn('حذف', 'evDel', { id: e.id }, 'bad')}` : ''}`}</div></li>`;
+  };
   const html = h`${pageHead('الشواهد', ['coordinator', 'team_member'].includes(role()) ? btn('+ إضافة شاهد', 'evAddAny', {}, 'pri') : '')}
   <div class="flt"><select id="efSt" aria-label="حالة الشاهد"><option value="">كل الحالات</option>${Object.entries(L.evid).map(([k, v]) => h`<option value="${k}" ${EF.st === k ? raw('selected') : ''}>${v}</option>`)}</select></div>
-  <div class="pn">${table([
-    { h: 'المؤشر', f: e => h`<a href="#ind/${e.indicator_id}" dir="ltr">${ref.im[e.indicator_id]?.code || '—'}</a>` }, { h: 'الشاهد', f: e => h`<b>${e.title}</b>` }, { h: 'النوع', f: e => e.category || '—' },
-    { h: 'رفعه', f: e => dtt(e.created_at) }, { h: 'الملفات', f: e => nf(e.evidence_files.length) }, { h: 'الحالة', f: e => sb_('evid', e.status) },
-    { h: '', f: e => h`<div class="chips">${btn('معاينة', 'evView', { id: e.id, t: e.title })}${e.status === 'archived'
-      ? (isCoord() ? h`${btn('استعادة', 'evRestore', { id: e.id, f: e.archived_from })}${btn('حذف', 'evDel', { id: e.id }, 'bad')}` : '')
-      : h`${canReview() ? btn('مراجعة', 'evReview', { id: e.id }) : ''}${isCoord() ? h`${btn('أرشفة', 'evArch', { id: e.id })}${btn('حذف', 'evDel', { id: e.id }, 'bad')}` : ''}`}</div>` },
-  ], ev, 'لا توجد شواهد')}</div>`;
+  ${ev.length ? h`<ul class="ev-grid">${ev.map(card)}</ul>` : h`<div class="pn"><p class="muted empty">لا توجد شواهد</p></div>`}`;
   return { html, after: v => { $('#efSt', v).onchange = e => { EF.st = e.target.value; App.refresh(); }; } };
 };
 })();
