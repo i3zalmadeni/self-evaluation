@@ -16,7 +16,7 @@
 | `se_external_evaluators` | id, user_id, full_name, organization, is_active, expires_on, created_by, created_at, updated_at |
 | `se_domain_assignments` | id, cycle_id, domain_id, staff_id, role_kind, created_at |
 | `se_indicator_assignments` | id, cycle_id, indicator_id, staff_id, role_kind, created_at |
-| `se_evaluations` | id, cycle_id, indicator_id, level_id, status, justification, gaps_notes, evaluated_by, approved_by, approved_at, created_at, updated_at, achievement_pct, strengths |
+| `se_evaluations` | id, cycle_id, indicator_id, level_id, status, justification, gaps_notes, evaluated_by, approved_by, approved_at, created_at, updated_at, achievement_pct, strengths, data_sources |
 | `se_suggested_evidence` | id, indicator_id, kind, title, description, sort_order, created_by, created_at, updated_at |
 | `se_evidence` | id, cycle_id, indicator_id, title, description, status, submitted_by, review_note, reviewed_by, reviewed_at, created_at, updated_at, evidence_date, category, archived_from, doc_date, external_url, link_desc |
 | `se_evidence_files` | id, evidence_id, storage_path, file_name, mime_type, size_bytes, uploaded_by, created_at |
