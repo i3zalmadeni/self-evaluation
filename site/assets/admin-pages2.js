@@ -7,7 +7,23 @@ App.indFilter = o => Object.assign(F, { dom: '', st: '', mine: false, q: '' }, o
 const EV_MIME = { pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
 const EV_MAX = 10485760, EV_TYPES_TXT = 'PDF أو Word أو Excel أو صورة (JPG، PNG، WebP)';
 // أنواع الشواهد (تُحفظ في عمود التصنيف category)
-const EV_KINDS = ['تقرير', 'محضر', 'سجل', 'خطة', 'قرار أو تعميم', 'نموذج', 'صورة', 'أخرى'];
+const EV_LINK = 'رابط إلكتروني';
+const EV_KINDS = ['تقرير', 'محضر', 'سجل', 'خطة', 'قرار أو تعميم', 'نموذج', 'صورة', EV_LINK, 'أخرى'];
+// رابط الشاهد ووصفه
+const LINK_FIELDS = [{ k: 'external_url', l: 'رابط إلكتروني', ph: 'https://…' }, { k: 'link_desc', l: 'وصف الرابط', ph: 'مثال: مجلد صور البرنامج' }];
+// فارغ ← null، وغير الصحيح ← false، ولا يُقبل إلا http وhttps
+const linkUrl = v => {
+  if (!v) return null;
+  const s = /^[a-z][a-z0-9+.-]*:/i.test(v) ? v : 'https://' + v;
+  try { const u = new URL(s); return /^https?:$/.test(u.protocol) && u.hostname.includes('.') && !/\s/.test(v) ? u.href : false; } catch { return false; }
+};
+// يُظهر حقلي الرابط عند اختيار نوع «رابط إلكتروني»، وحقل الملف لغيره
+const kindToggle = () => {
+  const sel = document.getElementById('f_category'); if (!sel) return;
+  const show = (k, on) => { const el = document.getElementById('f_' + k)?.closest('.fld'); if (el) el.style.display = on ? '' : 'none'; };
+  const sync = () => { const link = sel.value === EV_LINK; show('external_url', link); show('link_desc', link); show('files', !link); };
+  sel.addEventListener('change', sync); sync();
+};
 // رسالة واضحة لسبب فشل إضافة الشاهد أو رفع ملفه
 const upErr = e => {
   const m = String(e?.message || e || ''), c = String(e?.code || '') + ' ' + String(e?.statusCode || e?.status || '');
@@ -185,19 +201,27 @@ async function evAdd(iid) {
   f.push({ k: 'title', l: 'اسم الشاهد', req: 1, ph: 'عنوان مختصر يعرّف بالشاهد' },
     { k: 'category', l: 'نوع الشاهد', t: 'select', req: 1, o: EV_KINDS.map(k => [k, k]) },
     { k: 'doc_date', l: 'تاريخ الوثيقة (المكتوب عليها)', t: 'date' },
-    { k: 'files', l: 'إرفاق الملف', t: 'file', req: 1, accept: '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp', hint: EV_TYPES_TXT + '، حتى 10 ميغابايت' });
-  const v = await ask('إضافة شاهد', f, {}, { submit: 'إضافة الشاهد' }); if (!v) return;
-  const x = (v.files || [])[0]; if (!x) return toast('اختر ملف الشاهد.', true);
-  const ext = (x.name.includes('.') ? x.name.split('.').pop() : '').toLowerCase(), mime = EV_MIME[ext];
-  if (!mime) return toast(`نوع الملف غير مسموح: ${x.name}. الأنواع المسموحة: ${EV_TYPES_TXT}.`, true);
-  if (!x.size) return toast('الملف فارغ ولا يمكن رفعه.', true);
-  if (x.size > EV_MAX) return toast(`حجم الملف ${nf(Math.ceil(x.size / 1048576))} ميغابايت، والحد المسموح 10 ميغابايت.`, true);
+    { k: 'files', l: 'إرفاق الملف', t: 'file', accept: '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp', hint: EV_TYPES_TXT + '، حتى 10 ميغابايت' },
+    ...LINK_FIELDS);
+  const form = ask('إضافة شاهد', f, {}, { submit: 'إضافة الشاهد' }); kindToggle();
+  const v = await form; if (!v) return;
+  const link = v.category === EV_LINK, x = link ? null : (v.files || [])[0], url = link ? linkUrl(v.external_url) : null;
+  if (url === false) return toast('الرابط غير صحيح. انسخه كاملاً، مثل https://example.com', true);
+  if (link && !url) return toast('أضف الرابط الإلكتروني.', true);
+  if (!link && !x) return toast('اختر ملف الشاهد.', true);
+  const ext = x && x.name.includes('.') ? x.name.split('.').pop().toLowerCase() : '', mime = EV_MIME[ext];
+  if (x) {
+    if (!mime) return toast(`نوع الملف غير مسموح: ${x.name}. الأنواع المسموحة: ${EV_TYPES_TXT}.`, true);
+    if (!x.size) return toast('الملف فارغ ولا يمكن رفعه.', true);
+    if (x.size > EV_MAX) return toast(`حجم الملف ${nf(Math.ceil(x.size / 1048576))} ميغابايت، والحد المسموح 10 ميغابايت.`, true);
+  }
   if (!navigator.onLine) return toast('لا يوجد اتصال بالإنترنت. أعد المحاولة عند عودة الاتصال.', true);
-  const eid = crypto.randomUUID(), ind = iid || v.indicator_id, path = `${eid}/${crypto.randomUUID()}.${ext}`;
-  toast('جارٍ رفع الملف…');
-  const ins = await sb.from('evidence').insert({ id: eid, cycle_id: S.cid, indicator_id: ind, title: v.title, category: v.category, evidence_date: today(), doc_date: v.doc_date, uploaded_by: S.me.staff_id, status: 'new' });
+  const eid = crypto.randomUUID(), ind = iid || v.indicator_id, path = x ? `${eid}/${crypto.randomUUID()}.${ext}` : null;
+  if (x) toast('جارٍ رفع الملف…');
+  const ins = await sb.from('evidence').insert({ id: eid, cycle_id: S.cid, indicator_id: ind, title: v.title, category: v.category, evidence_date: today(), doc_date: v.doc_date, external_url: url, link_desc: url ? v.link_desc : null, uploaded_by: S.me.staff_id, status: 'new' });
   if (ins.error) { console.error(ins.error); return toast('تعذّرت إضافة الشاهد: ' + upErr(ins.error), true); }
   const undo = async () => { try { await sb.storage.from('se-evidence').remove([path]); } catch {} await sb.from('evidence').delete().eq('id', eid); };
+  if (!x) { toast('أُضيف الشاهد بالرابط'); return App.refresh(); }
   // بعض الأجهزة (آيباد خصوصاً) ترسل الملف بلا نوع أو بنوع مختلف، فيرفضه التخزين: يُثبَّت النوع بحسب الامتداد
   const body = x.type === mime ? x : new Blob([x], { type: mime });
   let up; try { up = await sb.storage.from('se-evidence').upload(path, body, { contentType: mime, upsert: false }); } catch (e) { up = { error: e }; }
@@ -223,10 +247,15 @@ Act.evDel = async ({ id }) => {
 Act.evMeta = async ({ id }) => {
   const e = await must(sb.from('evidence').select('*').eq('id', id).maybeSingle()); if (!e) return toast('الشاهد غير موجود', true);
   const kinds = [...new Set([...EV_KINDS, e.category].filter(Boolean))];
-  const v = await ask('تعديل بيانات المرفق', [
+  const form = ask('تعديل بيانات المرفق', [
     { k: 'title', l: 'اسم المرفق', req: 1 }, { k: 'category', l: 'نوع المرفق', t: 'select', req: 1, o: kinds.map(k => [k, k]) },
-    { k: 'doc_date', l: 'تاريخ الوثيقة (المكتوب عليها)', t: 'date' }, { k: 'description', l: 'وصف مختصر', t: 'textarea', rows: 3 }], e);
-  if (v && await run(sb.rpc('se_edit_evidence_details', { p_id: id, p_title: v.title, p_category: v.category, p_doc_date: v.doc_date, p_description: v.description }), 'حُفظت البيانات')) App.refresh();
+    { k: 'doc_date', l: 'تاريخ الوثيقة (المكتوب عليها)', t: 'date' }, { k: 'description', l: 'وصف مختصر', t: 'textarea', rows: 3 }, ...LINK_FIELDS], e); kindToggle();
+  const v = await form; if (!v) return;
+  // الأنواع الأخرى تُبقي رابطها المحفوظ كما هو
+  const link = v.category === EV_LINK, url = link ? linkUrl(v.external_url) : e.external_url;
+  if (url === false) return toast('الرابط غير صحيح. انسخه كاملاً، مثل https://example.com', true);
+  if (link && !url) return toast('أضف الرابط الإلكتروني.', true);
+  if (await run(sb.rpc('se_edit_evidence_details', { p_id: id, p_title: v.title, p_category: v.category, p_doc_date: v.doc_date, p_description: v.description, p_url: url, p_link_desc: link ? v.link_desc : e.link_desc }), 'حُفظت البيانات')) App.refresh();
 };
 
 // الأرشفة والاستعادة: للمنسق، وقاعدة البيانات تحفظ الحالة السابقة وتتحقق من الصلاحية

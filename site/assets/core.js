@@ -60,6 +60,7 @@ function evFacts(e) {
     <div><dt>أرفقه</dt><dd>${by}</dd></div>
     <div><dt>تاريخ الإرفاق</dt><dd>${dtt(e.created_at)}</dd></div>
     <div><dt>تاريخ الوثيقة</dt><dd>${e.doc_date ? dt(e.doc_date) + ' ' : ''}${docBadge(e.doc_date)}</dd></div>
+    ${/^https?:\/\//i.test(e.external_url || '') ? h`<div><dt>الرابط</dt><dd><a href="${e.external_url}" target="_blank" rel="noopener noreferrer">${e.link_desc || 'فتح الرابط'} ↗</a></dd></div>` : ''}
     ${files.length ? h`<div><dt>الملف</dt><dd dir="auto">${files.join('، ')}</dd></div>` : ''}
   </dl>`;
 }
@@ -164,7 +165,7 @@ async function openViewer(evidenceId, title, canDownload = true) {
   const info = ev && S.staff.length ? h`<div class="vinfo">${ev.category ? badge(ev.category) : ''}${evFacts(ev)}${ev.description ? h`<p>${ev.description}</p>` : ''}</div>` : '';
   const body = modal(ev?.title || title || 'الشاهد', h`${info}<div class="vw"><p class="muted">جارٍ التحميل…</p></div>`, { wide: true });
   const box = $('.vw', body);
-  if (error || !files?.length) { put(box, h`<p class="muted">لا توجد ملفات مرفقة بهذا الشاهد.</p>`); return; }
+  if (error || !files?.length) { put(box, !error && /^https?:\/\//i.test(ev?.external_url || '') ? h`<p><a class="btn pri" href="${ev.external_url}" target="_blank" rel="noopener noreferrer">${ev.link_desc || 'فتح الرابط'} ↗</a></p>` : h`<p class="muted">لا توجد ملفات مرفقة بهذا الشاهد.</p>`); return; }
   put(box, h`<div class="vtabs">${files.map((f, i) => h`<button type="button" class="btn sm${i ? '' : ' pri'}" data-i="${i}">${f.file_name}</button>`)}</div><div class="vbar" id="vbar"></div><div class="vstage" id="vstage"></div>`);
   const stage = $('#vstage', box), bar = $('#vbar', box);
   async function show(i) {
