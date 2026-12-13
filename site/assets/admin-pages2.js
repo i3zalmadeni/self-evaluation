@@ -5,7 +5,7 @@ const F = { dom: '', st: '', mine: false, q: '' };
 App.indFilter = o => Object.assign(F, { dom: '', st: '', mine: false, q: '' }, o);
 // أنواع ملفات الشواهد المسموحة (تطابق إعداد مساحة التخزين se-evidence وقيود الجدول): الامتداد ← نوع MIME
 const EV_MIME = { pdf: 'application/pdf', doc: 'application/msword', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xls: 'application/vnd.ms-excel', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
-const EV_MAX = 10485760, EV_TYPES_TXT = 'PDF أو Word أو Excel أو صورة (JPG، PNG، WebP)';
+const EV_MAX = 20971520, EV_TYPES_TXT = 'PDF أو Word أو Excel أو صورة (JPG، PNG، WebP)';
 // أنواع الشواهد (تُحفظ في عمود التصنيف category)
 const EV_LINK = 'رابط إلكتروني';
 const EV_KINDS = ['تقرير', 'محضر', 'سجل', 'خطة', 'قرار أو تعميم', 'نموذج', 'صورة', EV_LINK, 'أخرى'];
@@ -30,7 +30,7 @@ const upErr = e => {
   if (/غير منطبق/.test(m)) return m;
   if (/row-level security|unauthorized|not authorized/i.test(m) || /42501|403/.test(c)) return 'لا تملك صلاحية إضافة شاهد على هذا المؤشر. الإضافة متاحة للمسؤول عن المؤشر ومقيّمه ومنسق التقويم، وفي دورة نشطة فقط.';
   if (/mime|not supported/i.test(m) || /415/.test(c)) return 'نوع الملف غير مسموح. الأنواع المسموحة: ' + EV_TYPES_TXT + '.';
-  if (/maximum allowed size|too large|exceeded/i.test(m) || /413/.test(c)) return 'حجم الملف أكبر من الحد المسموح (10 ميغابايت).';
+  if (/maximum allowed size|too large|exceeded/i.test(m) || /413/.test(c)) return 'حجم الملف أكبر من الحد المسموح (20 ميغابايت).';
   if (/jwt|token/i.test(m) || /401/.test(c)) return 'انتهت جلسة الدخول. سجّل الدخول من جديد ثم أعد المحاولة.';
   if (/failed to fetch|networkerror|load failed|network|timeout/i.test(m)) return 'انقطع الاتصال أثناء الرفع. تحقق من الإنترنت ثم أعد المحاولة.';
   return App.errMsg(e);
@@ -201,7 +201,7 @@ async function evAdd(iid) {
   f.push({ k: 'title', l: 'اسم الشاهد', req: 1, ph: 'عنوان مختصر يعرّف بالشاهد' },
     { k: 'category', l: 'نوع الشاهد', t: 'select', req: 1, o: EV_KINDS.map(k => [k, k]) },
     { k: 'doc_date', l: 'تاريخ الوثيقة (المكتوب عليها)', t: 'date' },
-    { k: 'files', l: 'إرفاق الملف', t: 'file', accept: '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp', hint: EV_TYPES_TXT + '، حتى 10 ميغابايت' },
+    { k: 'files', l: 'إرفاق الملف', t: 'file', accept: '.pdf,.doc,.docx,.xls,.xlsx,.jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp', hint: EV_TYPES_TXT + '، حتى 20 ميغابايت' },
     ...LINK_FIELDS);
   const form = ask('إضافة شاهد', f, {}, { submit: 'إضافة الشاهد' }); kindToggle();
   const v = await form; if (!v) return;
@@ -213,7 +213,7 @@ async function evAdd(iid) {
   if (x) {
     if (!mime) return toast(`نوع الملف غير مسموح: ${x.name}. الأنواع المسموحة: ${EV_TYPES_TXT}.`, true);
     if (!x.size) return toast('الملف فارغ ولا يمكن رفعه.', true);
-    if (x.size > EV_MAX) return toast(`حجم الملف ${nf(Math.ceil(x.size / 1048576))} ميغابايت، والحد المسموح 10 ميغابايت.`, true);
+    if (x.size > EV_MAX) return toast(`حجم الملف ${nf(Math.ceil(x.size / 1048576))} ميغابايت، والحد المسموح 20 ميغابايت.`, true);
   }
   if (!navigator.onLine) return toast('لا يوجد اتصال بالإنترنت. أعد المحاولة عند عودة الاتصال.', true);
   const eid = crypto.randomUUID(), ind = iid || v.indicator_id, path = x ? `${eid}/${crypto.randomUUID()}.${ext}` : null;
