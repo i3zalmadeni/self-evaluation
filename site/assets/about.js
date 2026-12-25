@@ -73,7 +73,7 @@
   ${S('faq', SH('10', 'أسئلة متوقعة', 'إجابات مختصرة لما يُسأل عنه عادة عند عرض النظام.', 'استفسارات') + `<label class="fq-s"><span class="ico-w">${ic('search')}</span><input type="search" id="fqIn" placeholder="ابحث في الأسئلة" autocomplete="off" aria-label="ابحث في الأسئلة"></label>
    <div class="ab-faq">${D.faq.map(([q, a], k) => `<details class="ax-rv" data-rv="up" style="--d:${(k % 2) * .08}s"${k ? '' : ' open'}><summary>${ic('help')}<b>${q}</b></summary><p>${a}</p></details>`).join('')}<p class="fq-none muted" hidden>لا توجد أسئلة مطابقة.</p></div>`)}
 
-  <section class="ab-end ax-rv" data-rv="up"><div><small>${D.credit.dev[0]}</small><b>${D.credit.dev[1]}</b><span>${D.credit.dev[2]}</span></div><div><small>${D.credit.sup[0]}</small><b>${D.credit.sup[1]}</b><span>${D.credit.sup[2]}</span></div><p class="ab-go"><a class="btn pri" href="./#home">${ic('home')} ادخل إلى الموقع</a><a class="btn pri" href="./#login">${ic('user')} دخول الفريق</a></p></section>
+  <section class="ab-end ax-rv" data-rv="up"><div><small>${D.credit.dev[0]}</small><b>${D.credit.dev[1]}</b><span>${D.credit.dev[2]}</span></div><div><small>${D.credit.sup[0]}</small><b>${D.credit.sup[1]}</b><span>${D.credit.sup[2]}</span></div><p class="ab-go"><a class="btn pri" href="./#home">${ic('home')} ادخل إلى الموقع</a><a class="btn pri" href="./#login">${ic('user')} دخول المنسوبين</a></p></section>
   </div>`;
 
   /* ───────── نافذة التفاصيل الكاملة ───────── */
